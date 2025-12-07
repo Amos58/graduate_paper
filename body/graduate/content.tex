@@ -1,0 +1,951 @@
+
+\chapter{绪论}
+
+\section{研究背景及意义}
+
+
+% 大纲
+
+网络基础设施是支撑国家关键信息基础设施、企业核心业务运营的重要基石，其稳定性和安全性直接关系到企业利益和国家信息安全。随着云计算、物联网、5G等技术的快速发展，网络规模指数级增长，架构日益复杂化，传统人工运维模式已难以应对当前挑战。智能运维（AIOps）技术应运而生，通过融合人工智能、大数据分析等技术，实现对网络环境的智能化感知、分析和决策，成为保障业务质量和服务连续性的关键支撑。
+
+同时，网络安全威胁形势日趋严峻，高级持续性威胁（APT）、零日漏洞攻击等新型攻击手段不断涌现，传统单一安全防护模式难以有效应对。安全检测与运维保障的深度融合成为必然趋势，实现从被动防御到主动检测、从单点防护到全局感知的转变。
+
+网络流量异常检测作为网络安全领域的关键技术，通过实时监测与分析服务器通信报文，有效识别潜在安全威胁。传统异常检测方法基于统计模型和规则匹配，存在频繁更新规则、无法检测零日攻击、漏检率和误报率高等局限性。
+
+当前主流异常检测方法分为有监督和无监督两大类：有监督方法准确率高，但依赖大量人工标注数据，难以检测零日攻击；无监督方法无需标注数据，能识别零日攻击，但检测准确性相对较低。
+
+       徐恪等人的研究\cite{fu2021realtime}表明，采用流级检测技术对网络流量进行分析，能更有效地捕捉异常流量的特征模式，提升检测准确性。他们提出的Whisper方法将多个网络流量包按时间顺序合并，形成固定长度的时间序列，通过提取频域特征进行无监督异常检测。这类将网络报文转化为时间序列的方法，能有效捕捉网络流量中的异常模式，但存在对单一数据类型过拟合、对其他数据类型泛化性差的局限性。
+       
+现代网络基础设施监控主要依赖于两种基本数据流：网络流量数据和服务器关键性能指标（KPI）数据。这两种互补的数据类型构成了确保系统可靠性、安全性和性能优化的基础。网络流量数据捕获设备间的通信模式，为潜在安全漏洞提供洞察，而服务器KPI指标则揭示单个系统的运行健康状况，突出资源利用异常和性能退化\cite{li2021multivariate}。尽管在运行环境中它们具有内在联系，但当前的异常检测方法通常为每种数据类型采用独立的专用模型，形成了碎片化的监控格局，增加了开发成本和运维复杂性。
+
+这种孤岛式方法带来了三个关键挑战：
+
+1. 资源消耗大：维护多个专用模型需要大量资源，每个模型都需要独立的开发、调优和持续维护。
+
+2. 存在安全盲点：检测系统分离导致跨域异常可能无法被发现。例如，复杂攻击可能同时产生异常网络流量模式和服务器性能指标细微变化，单域模型容易错过这些跨域相关性，导致威胁检测不完整。
+
+3. 缺乏整体理解：检测范式分离阻碍了对系统行为的整体理解，一个域的异常往往影响或源于另一个域的问题。
+
+目前，能够同时有效检测服务器KPI序列和网络包流异常的统一方法仍然缺乏。
+
+
+时间序列分析已成为异常检测的强大方法，特别是在服务器KPI监控中\cite{xuanomaly,wutimesnet,tuli2022tranad,xu2023deep}。这些方法通常利用时间趋势、频域特性和统计属性来识别序列数据中的异常。然而，如图\ref{fig:kpits}所示，我们的实验研究揭示了一个明显局限性：当前最先进的时间序列异常检测方法在应用于流级网络流量数据时性能显著较差，而在服务器KPI序列上表现出色。这种性能差异源于这两种数据类型基础信号特征的根本差异，我们通过全面的自相关分析和谱分解系统地证实了这一点。
+\footnotetext[1]{Tesla-intrusion数据集是我们自己从Tesla Model 3收集的，详细信息在第\ref{sec:exseting}节中列出。}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{figure/fig/kpi_ts.png}
+    \caption{最先进的时间序列模型在网络包流检测中失败}
+    \label{fig:kpits}
+\end{figure}
+
+
+当前最先进的时间序列模型主要设计用于处理具有明显周期性和趋势分量的数据。根据我们在第\ref{sec:dis}节的讨论，KPI序列具有长期依赖性和周期性，而网络包流则是突发性和尖峰性的。这解释了基于时间序列的方法在服务器KPI数据上的有效性。然而，这些相同的方法在应用于网络流量数据时表现不佳，因为网络流量数据缺乏这种确定性结构特性，反而表现出明显的尖峰模式和具有快速时间动态的随机行为。这种时间特性的根本差异对现有时间建模方法从KPI异常检测领域直接迁移到恶意网络流量监控环境提出了重大挑战。这种跨域应用的失败表明需要能够适应网络包流独特统计特性的专门建模架构。
+
+为了解决这些挑战，我们通过Wiener-Khinchin定理视角进一步分析了服务器KPI序列和网络包流的根本区别。该定理确立了对于宽平稳过程，功率谱密度（PSD）等于自相关函数的傅里叶变换。服务器KPI时间序列通常表现出长程依赖性，其特征是缓慢衰减的自相关函数，在特定频率处呈现明显峰值。另一方面，网络包流通常表现出短程依赖性特性，具有快速衰减的自相关函数，导致在整个频率范围内相对平坦、宽广的功率谱密度分布。
+
+
+基于以上发现，我们提出了WaveFlow，一个全新的统一框架，用于无监督异常检测，能够在单一时间序列模型中有效处理网络包流和服务器KPI指标。我们的方法利用小波变换将输入序列分解为多分辨率分量，创建一个共同的表示空间，使得这些根本不同的时间序列能够通过单一架构有效建模和关联。这种多尺度分解辅以正交线性变换，独立处理不同的小波频带，在保持计算效率的同时保留每种数据类型的独特特征。为了促进结果可复现性，我们已将源代码和Tesla数据集公开发布在GitHub上\footnote[2]{https://github.com/Amos58/WaveFlow}。
+
+静态模型在捕获不同环境中的多样正常模式方面能力有限。这一限制在物联网等动态系统中尤为关键，因为这些系统对适应性有很高要求。最近的一些方法，如SGmVRNN~\cite{dai2022switching}、PUAD~\cite{li2023prototype}和MACE~\cite{chen_mace_2023}，被提出用于在不同网络环境中训练和执行统一模型。然而，这些方法缺乏可扩展性；一旦训练完成，它们包含额外网络设置的能力就变得静态，突显了其适应性的局限。采用持续学习（CL）技术，如DC-VAE~\cite{gonzalez2022steps}，也由于灾难性遗忘（CF）问题而不切实际，即新信息会覆盖旧知识。CL假设先前见过的数据可无限用于模型改进，这在网络流量场景下由于海量数据带来的存储需求过高而不可行。在线持续学习（OCL）处理不间断的数据流并仅从每个实例学习一次，似乎是一个潜在解决方案，但也可能导致灾难性遗忘。常见的缓解策略是经验回放（ER）~\cite{chaudhry2019tiny}，它涉及实现记忆存储库以保存历史数据用于训练期间的回放，但存在内存容量有限和存储需求大的问题。因此，需要其他方法或对ER技术的增强来有效应对这些挑战。
+
+我们设计了原型回放（Prototype Replay）策略，通过存储和回放样本原型来缓解OCL中的灾难性遗忘问题。原型回放策略利用样本的原型表示，而不是原始样本，来增强模型的泛化能力。具体来说，我们在每个任务中维护一个原型存储库，用于存储每个类别的样本原型。在训练过程中，我们从历史数据中采样原型，并将其与当前任务的样本混合，用于模型训练。通过这种方式，我们可以利用历史数据中的信息来增强当前任务的学习，同时避免灾难性遗忘问题。
+
+
+我们的贡献可以总结如下：
+ \begin{itemize}
+
+\item 提出了WaveFlow，一种新颖的无监督异常检测框架，通过基于小波的方法统一处理网络包流和服务器KPI序列。利用小波变换的多分辨率特性，有效捕获网络流量的短期依赖性和服务器KPI的长期模式。
+
+\item 在多种基准数据集上进行了广泛评估，包括服务器KPI指标（SMD、PSM）和网络包流（UNSW-NB15、CICIDS-2017、Tesla-intrusion CAN总线数据集）。WaveFlow在这些异构数据集上表现出一致的高性能，F1分数达到0.92-0.99，显著优于现有领域特定方法，证实了其跨域适应性和实际部署潜力。
+
+\item 设计了原型回放（Prototype Replay）策略，通过存储和回放样本原型来缓解在线连续学习中的灾难性遗忘问题。与传统经验回放相比，原型回放存储样本的原型表示而非原始样本，显著减少内存占用，同时增强模型泛化能力。
+
+\item 提供了深入的理论和实证分析，揭示了信号特性与模型架构之间的关系，为跨域异常检测的未来研究提供了有价值的参考。
+
+ \end{itemize}
+
+本文的其余部分组织如下：第\ref{sec:relate}节回顾了时间序列异常检测和网络入侵检测的相关工作。第\ref{sec:dis}节提供了WaveFlow的理论基础和设计动机。第\ref{sec:problem}节形式化了问题。第\ref{sec:waveflow}节介绍了我们的方法，包括可逆实例归一化、小波变换方法和正交线性变换组件。第\ref{sec:exp}节详细介绍了我们在多个数据集和攻击类型上的实验设置和结果。最后，第\ref{sec:con}节总结了我们的工作。
+
+
+\section{国内外研究现状}\label{sec:relate}
+
+\subsection{智能运维概述}
+
+智能运维（Artificial Intelligence for IT Operations, AIOps）是指利用人工智能、机器学习、大数据分析等技术，对IT系统的运行数据进行自动化采集、分析和处理，实现IT系统的智能化监控、故障预警、根因分析和自动化修复。随着云计算、物联网、5G等技术的快速发展，IT系统规模日益庞大，复杂度不断增加，传统的人工运维模式已难以满足需求，AIOps已成为IT运维领域的重要发展方向。
+
+\subsection{基于KPI的时序异常检测研究}
+
+无监督时间序列异常检测（UTSAD）是网络安全领域的重要技术，专注于识别与正常行为的偏差。根据技术发展阶段和方法原理，UTSAD可分为以下三类：
+
+1. 经典统计方法：基于时间序列的统计特性（如均值、方差、自相关性等）进行异常检测。例如，ARIMA模型~\cite{box2015time}通过建立自回归移动平均模型预测未来值，将预测偏差超过阈值的数据点判定为异常。这类方法计算简单，实时性好，但对复杂非线性时间序列的适应性较差。
+
+2. 基于机器学习的方法：利用聚类、密度估计等机器学习算法进行异常检测。例如，Isolation Forest~\cite{liu2008isolation}通过随机隔离异常点来检测异常，Local Outlier Factor（LOF）~\cite{breunig2000lof}基于局部密度差异识别异常。这类方法对非线性数据有较好适应性，但在处理高维时间序列时性能下降。
+
+3. 基于深度学习的方法：利用深度神经网络的强大建模能力进行异常检测，包括循环神经网络（RNNs）、卷积神经网络（CNNs）和Transformer等架构。
+   - RNN及其变体：LSTM~\cite{hochreiter1997long}和GRU~\cite{cho2014learning}通过门控机制捕捉长序列依赖关系，在时间序列异常检测中得到广泛应用。
+   - CNN架构：利用卷积操作提取局部特征，适合处理具有局部相关性的时间序列数据。
+   - Transformer架构：通过自注意力机制建模序列全局依赖关系，在时间序列异常检测中表现出优越性能。例如，Anomaly Transformer~\cite{xuanomaly}通过增强注意力机制，更好地区分正常和异常数据；TranAD~\cite{tuli2022tranad}利用对抗训练提高检测性能。
+   - 其他深度学习方法：TimeNet~\cite{wutimesnet}利用傅里叶变换将一维序列折叠为二维表示，然后应用CNN进行特征提取；Dlinear~\cite{zeng2023transformers}证明了MLP架构可以实现优越的时间序列建模性能；ImDiffusion~\cite{chen2023imdiffusion}和MACE~\cite{chen2023mace}等方法已在工业应用中成功实施。
+
+深度学习方法虽然检测准确率高，但存在参数需求大、计算资源消耗高的问题，不适合资源受限的环境，限制了其大规模应用。
+
+
+\subsection{基于网络报文的恶意流量检测研究}
+
+网络入侵检测系统（IDS）通过识别和缓解危害系统安全的未经授权或恶意网络活动，保障网络安全\cite{habeeb2022network}。随着机器学习技术的快速发展，特别是深度学习方法的出现，入侵检测能力得到显著增强\cite{ferrag2020deep,mohamed2023deep}。
+
+根据检测方法的不同，网络入侵检测可分为以下几类：
+
+1. 基于签名的检测方法：通过匹配预定义的攻击签名（如特定的数据包序列、端口号等）来检测已知攻击。这类方法准确率高，但无法检测零日攻击，且需要频繁更新签名库。
+
+2. 基于异常的检测方法：通过建立正常网络行为模型，将偏离模型的行为判定为异常。这类方法能检测零日攻击，但误报率较高。
+
+3. 基于机器学习的检测方法：
+   - 传统机器学习方法：包括支持向量机（SVM）\cite{heba2010principle}、随机森林\cite{ahmad2018performance}、朴素贝叶斯等。这些方法需要人工提取特征，对特征工程的依赖性强。
+   - 深度学习方法：利用深度神经网络自动提取特征，包括卷积神经网络（CNN）、循环神经网络（RNN）、自编码器等架构。
+     - CNN架构：适合处理结构化数据，能够自动提取网络流量的局部特征。例如，TOW-IDS~\cite{han2022tow}从单个网络数据包中提取三种不同的小波特征，并应用CNN进行学习和检测。
+     - RNN架构：适合处理序列数据，能够捕捉网络流量的时序特征。例如，BiLSTM~\cite{imrana2021bidirectional}通过双向LSTM模型学习网络流量的前后依赖关系。
+     - 自编码器：通过学习数据的低维表示，将重构误差超过阈值的数据判定为异常。
+     - 其他方法：Whisper~\cite{fu2021realtime}采用k-means算法对网络流量的频域特征进行聚类；FedPG~\cite{nguyen2024federated}利用分布式PCA算法识别恶意网络流量。
+
+Ferrag等人\cite{ferrag2020deep}在全面调查中系统分析了应用于网络入侵检测的各种深度学习范式的性能特征，包括RNNs、CNNs、深度自编码器、受限玻尔兹曼机等。深度学习方法在网络入侵检测中表现出优越性能，但也存在计算资源消耗大、实时性差等问题。
+
+尽管有这些技术进步，当代入侵检测系统仍然面临重大挑战，特别是在跨域检测能力、识别先前未见（零日）攻击以及数据标注过程的资源密集型性质方面。为了解决这些限制，我们将无监督时间序列异常检测方法与小波变换技术集成到网络入侵检测框架中。这种集成实现了更强大的检测，无需大量标记训练数据，同时增强了跨域检测能力。
+
+
+\subsection{在线连续学习框架}
+
+连续学习（Continual Learning，CL）是指模型从一系列非平稳数据流中持续学习新知识，同时保留已有知识的能力\cite{parisi2019continual}。传统机器学习假设数据是独立同分布（i.i.d.）的，而现实世界的数据通常是连续到达的，且分布随时间变化，连续学习方法正是为了解决这一挑战而提出。
+
+根据学习场景的不同，连续学习可分为以下两类：
+
+1. 批量连续学习：数据按任务或领域分批到达，每个任务有明确的边界和标签。例如，先学习识别猫，再学习识别狗。这种场景下，模型容易出现灾难性遗忘（Catastrophic Forgetting）问题，即学习新知识时忘记旧知识。
+
+2. 在线连续学习（OCL）：数据以流的形式连续到达，没有明确的任务边界或标签\cite{lopez2017gradient}。这种场景更接近现实世界应用，对模型的要求更高，需要在有限计算和内存资源下，实时学习新数据，同时避免灾难性遗忘。
+
+在线连续学习的核心挑战包括：
+
+1. 灾难性遗忘：模型学习新知识时，旧知识被覆盖。
+2. 数据流非平稳性：数据分布随时间动态变化。
+3. 计算和内存约束：需要实时处理数据，内存资源有限。
+4. 随时推理要求：模型在学习过程中随时需要提供准确的推理结果。
+
+为了缓解灾难性遗忘问题，常用的方法包括：
+
+1. 正则化方法：通过惩罚重要参数的变化来保留旧知识，如EWC（Elastic Weight Consolidation）\cite{kirkpatrick2017overcoming}。
+2. 回放方法：存储部分旧数据，在学习新数据时回放旧数据，如经验回放（Experience Replay）\cite{chaudhry2019tiny}。
+3. 架构扩展方法：通过扩展模型架构来容纳新知识，如Dynamic Expandable Network\cite{yoon2018lifelong}。
+
+我们设计了原型回放（Prototype Replay）策略，通过存储和回放样本原型来缓解OCL中的灾难性遗忘问题。与传统经验回放不同，原型回放存储样本的原型表示而非原始样本，显著减少了内存占用，同时增强了模型的泛化能力。
+
+\subsection{现有方法局限性}
+
+尽管上述研究在各自领域取得了显著进展，但仍存在以下主要局限性：
+
+1. 跨域检测能力不足：大多数现有方法专为单一数据类型设计，无法同时有效处理网络包流和服务器KPI序列，导致检测系统碎片化。
+
+2. 计算资源消耗大：深度学习方法通常需要大量参数和计算资源，不适合资源受限的边缘设备环境。
+
+3. 实时性能与检测准确率难以平衡：高精度模型往往计算复杂度高，难以满足实时检测需求；而轻量级模型又难以保证检测准确率。
+
+4. 适应性差：静态模型难以捕捉不同环境下的多样化正常模式，在动态变化的网络环境中表现不佳。
+
+5. 标注数据依赖：有监督方法需要大量人工标注数据，而高质量标注数据的获取成本高昂。
+
+\section{研究内容及挑战}
+\label{sec:challeng}
+
+基于上述分析，本文的主要研究内容包括：
+
+1. 统一异常检测框架设计：设计WaveFlow框架，实现网络包流和服务器KPI序列的统一异常检测，解决现有方法跨域检测能力不足的问题。
+
+2. 轻量级模型优化：优化WaveFlow的计算效率，降低资源消耗，使其适合资源受限的边缘设备环境。
+
+3. 实时性能与检测准确率平衡：通过小波变换和高效的模型设计，实现实时检测与高性能检测的平衡。
+
+4. 在线连续学习机制：设计原型回放策略，增强模型对动态变化网络环境的适应性。
+        
+
+
+\section{本文主要工作与章节安排}
+
+为了解决上述挑战，我们提出了FALCON系统，一种基于小波变换的统一异常检测系统，能够同时处理网络包流和服务器KPI序列，并具备在线连续学习能力。FALCON系统包含两个核心组件：WaveFlow框架用于统一异常检测，以及原型回放策略用于在线连续学习。
+
+\subsection{本文主要工作}
+\begin{itemize}
+\item 提出了WaveFlow框架，详细介绍了其基于小波变换的核心设计、可逆实例归一化、小波域转换/反转换和小波域MLP等关键组件。
+
+\item 评估了WaveFlow的运行效率，结果表明其保持低计算开销（平均每个时间窗口0.15毫秒），与现有方法相比具有竞争性的检测速度，适合生产环境实时部署。
+
+\item 验证了WaveFlow在多种数据集上的有效性和泛化能力，提供了详细的实验设计、结果分析和可视化。
+
+\item 设计了原型回放（Prototype Replay）策略，通过存储和回放样本原型来缓解在线连续学习中的灾难性遗忘问题。
+
+ \end{itemize}
+\subsection{章节安排}
+本文的其余部分组织如下：第\ref{cha:background}章回顾了相关工作和理论基础。第\ref{cha:waveflow}章详细介绍了WaveFlow框架的设计和实现。第\ref{cha:experiment}章展示了实验结果和分析。第\ref{cha:ocl}章介绍了在线连续学习框架。最后，第\ref{cha:conclusion}章总结了我们的工作并提出了未来展望。
+
+
+\chapter{背景知识与理论基础}\label{cha:background}
+\section{无监督时间序列异常检测}
+
+时间序列异常检测是指从时间有序的数据序列中识别出与预期行为显著不同的模式，是数据挖掘和机器学习领域的重要研究方向。无监督时间序列异常检测无需依赖人工标注数据，能够适应动态变化的环境，是网络异常检测领域的主流方法。
+
+\subsection{核心概念}
+
+\begin{itemize}
+\item \textbf{时间序列}：按照时间顺序排列的观测值序列，通常表示为$X = \{x_1, x_2, \ldots, x_t, \ldots, x_n\}$，其中$x_t$表示在时间点$t$的观测值。
+\item \textbf{异常}：偏离正常行为模式的数据点或数据段，通常表现为突增、突降、周期性变化、趋势变化等形式。
+\item \textbf{无监督学习}：无需依赖人工标注数据，通过数据自身的分布特性进行学习和建模的机器学习方法。
+\end{itemize}
+
+\section{恶意网络流量异常检测}
+
+\section{在线连续学习}
+
+\section{信号特性分析}\label{sec:dis}
+
+在本节中，我们将深入分析网络包流和服务器KPI序列的信号特性，为后续WaveFlow框架的设计提供理论基础。通过自相关分析、功率谱密度分析和小波变换分析，我们揭示了这两种数据类型的根本差异，为统一异常检测框架的设计提供了依据。
+
+\chapter{基于小波变换的无监督时间序列异常检测}\label{cha:waveflow}
+
+
+\section{问题定义}
+\label{sec:problem}
+本场考虑一个存在未知攻击网络流量和未知异常网络流量的场景，在此场景中我们关注在网络环境中传递的网络报文以及网络设备的关键性能指标（KPI）数据流。网络包流$P$和服务器KPI流$K$被形式化在同一个无监督时间序列异常检测框架中。这些异构数据源，包括网络包流$P$和服务器KPI流$K$，被视为时间序列$T = \{t_1, t_2, t_3, ..., t_i, ..., t_n\}$，其中$t_i \in \{P, K\}$，我们基于预定义的窗口大小$L$将其分割为固定长度的滑动窗口，得到转换后的序列$\hat{T} = \{\hat{t}_1, \hat{t}_2, \hat{t}_3, \hat{t}_4, ..., \hat{t}_i, ..., \hat{t}_L\}$，其中$\hat{t}_i\in \mathbb{R}^{d\times w}$，$d$表示特征维度，$L$表示每个窗口的时间长度。
+异常检测系统定义了一个由$\Theta$参数化的重构函数$G$。网络环境中的正常序列集合表示为$M=\{M_1, M_2, \ldots, M_m\}$，异常序列集合表示为$N=\{N_1, N_2, \ldots, N_n\}$。我们的优化目标可以表述为找到最优参数$\Theta^$，最小化正常序列的重构误差，同时最大化异常序列的重构误差。这可以形式化为以下优化问题：
+
+$$\Theta^ = \arg\min_{\Theta} \mathcal{L}(\Theta)$$
+其中损失函数$\mathcal{L}(\Theta)$定义为：
+其中损失函数$\mathcal{L}(\Theta)$定义为：
+
+$$\mathcal{L}(\Theta) = \frac{1}{m}\sum_{i=1}^{m}\|G(M_i; \Theta) - M_i\|^2 - \lambda\frac{1}{n}\sum_{j=1}^{n}\|G(N_j; \Theta) - N_j\|^2$$
+其中$\lambda$是一个超参数，控制最小化正常重构误差和最大化异常重构误差之间的平衡。
+
+在参数优化过程中只有正常数据可用的假设下，损失函数$\mathcal{L}(\Theta)$简化为：
+$$\mathcal{L}(\Theta) = \frac{1}{m}\sum_{i=1}^{m}\|G(M_i; \Theta) - M_i\|^2 $$
+
+我们的方法承认训练阶段专门利用正常数据模式，反映了异常样本稀缺或未定义的现实场景。 
+
+\section{分析建模}
+
+在本节中，我们从自相关分析和Wiener-Khinchin定理的角度分析服务器KPI序列与网络包流之间的相似性和差异性。我们解释了为什么傅里叶变换不能有效建模网络包流。然后我们展示了服务器KPI序列和网络包流都可以使用统一的小波变换有效提取和表示的线索，这验证了我们设计方法背后的推理。
+
+\subsection{时频分析}
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.4\textwidth]{figure/fig/acf.png}
+    \caption{服务器KPI序列和网络包流的自相关函数（ACF）及其数学建模。
+}
+    \label{fig:acf}
+\end{figure}
+
+
+我们选择了两个经典的KPI数据集（SMD和PSM）和两个常用的网络包数据集（UNSW-NB15和CICIDS-2017），从自相关函数（ACF）的角度分析这两种序列之间的相似性和差异性，如图\ref{fig:acf}（a）所示。自相关系数公式为：
+\begin{equation}
+    \begin{aligned}
+    R_x(k) = \frac{1}{(n-k)\sigma^2}\sum_{t=1}^{n-k}(x_t - \mu)(x_{t+k} - \mu)     
+    \end{aligned}
+\end{equation}
+其中$k$是滞后，$n$是时间序列的长度，$\mu$是均值，$\sigma^2$是方差。
+
+该系数衡量时间序列在不同时间延迟下与自身的相似程度。在图\ref{fig:acf}（a）中，红线代表KPI序列，蓝线代表网络包流。x轴显示滞后，表示被比较数据点之间的时间延迟，而y轴显示自相关系数值。我们可以清楚地观察到网络包流的自相关系数从1迅速下降到接近0，而KPI序列的自相关系数从1下降得慢得多。这种行为与突发网络流量中观察到的马尔可夫性质一致\cite{paxson1995wide}，其中数据包到达缺乏持续趋势或周期性模式\cite{feldmann1998data,karagiannis2004long}。另一方面，KPI序列显示出独特的模式，其自相关系数最终在滞后40左右穿过零线，在滞后60左右达到负值，然后逐渐回升。KPI自相关函数后部的这种U形模式表明强周期性和长期依赖性，与网络包流中观察到的快速衰减形成对比，后者主要表明短期依赖性，正如我们后面证明的那样。
+
+根据Wiener-Khinchin定理\cite{wiener1930generalized}，时间序列的自相关函数与其功率谱密度函数构成傅里叶变换对。对于平稳随机过程$X(t)$，其自相关函数$R_X(\tau)$和功率谱密度函数$S_X(f)$满足：
+\begin{equation}
+\begin{aligned}
+S_X(f) &= \int_{-\infty}^{\infty} R_X(\tau) e^{-j2\pi f\tau} d\tau \\
+R_X(\tau) &= \int_{-\infty}^{\infty} S_X(f) e^{j2\pi f\tau} df
+\end{aligned}
+\end{equation}
+
+如图\ref{fig:acf}（b）所示，网络包流（红线）表现出快速衰减的自相关函数，可以有效地用指数衰减形式（图\ref{fig:acf}（b）中的$R_1$函数）建模：
+
+\begin{equation}
+    R_x(\tau)=\sigma^2e^{-\alpha|\tau|}, \alpha >0
+\end{equation}
+其中$\sigma^2$表示序列方差，$\alpha$是表征过程记忆持久性的衰减率参数。
+
+根据Wiener-Khinchin定理，相应的功率谱密度（PSD）可以推导如下：
+
+\begin{equation}
+\begin{aligned}
+S_X(f) &= \int_{-\infty}^{\infty} R_X(\tau) e^{-j2\pi f\tau} d\tau \\
+&= \frac{2\alpha\sigma^2}{\alpha^2 + (2\pi f)^2}
+\end{aligned}
+\end{equation}
+
+该表达式在宽频率范围内呈现出相对平坦的分布，表明信号包含广泛的频率成分而没有主导周期性。这种自相关特性表明系统表现出短程依赖性，可以有效地用低阶马尔可夫过程近似，这些过程仅保留其最近状态的记忆。
+
+相比之下，服务器KPI序列表现出显著不同的时间动态特性。它们的自相关系数从1逐渐下降，过渡到负值，继续减小直至达到最小值，然后逐渐回升至零。这种具有负自相关的独特振荡模式表明反持续性行为与周期性成分的结合。
+
+对于此类序列，如图\ref{fig:acf}（b）中的蓝线所示，我们提出将自相关函数建模为阻尼振荡形式（图\ref{fig:acf}（b）中的$R_2$函数）：
+\begin{equation}
+    \begin{aligned}
+R_x(\tau) &= \sigma^2 e^{-\beta|\tau|}\cos(2\pi f_0 \tau)
+\end{aligned}
+\end{equation}
+其中$\beta$表示控制衰减包络的阻尼参数，$f_0$对应于基波振荡频率。应用Wiener-Khinchin公式，我们可以推导出相应的功率谱密度：
+
+\begin{equation}
+\begin{aligned}
+S_x(f) &= \int_{-\infty}^{\infty} R_x(\tau) e^{-j2\pi f\tau} d\tau \\
+&= \int_{-\infty}^{\infty} \sigma^2 e^{-\beta|\tau|}\cos(2\pi f_0 \tau) e^{-j2\pi f\tau} d\tau\\
+&= \frac{\sigma^2}{2} \int_{-\infty}^{\infty} e^{-\beta|\tau|} \left[ e^{j2\pi f_0 \tau} + e^{-j2\pi f_0 \tau} \right] e^{-j2\pi f\tau} d\tau 
+\end{aligned}
+\end{equation}
+
+
+该表达式可以分解为两个积分：
+
+\begin{equation}
+\begin{aligned}
+S_x(f) = \frac{\sigma^2}{2} \Bigg[ &\int_{-\infty}^{\infty} e^{-\beta|\tau|} e^{j2\pi(f_0-f)\tau} d\tau \\
++ &\int_{-\infty}^{\infty} e^{-\beta|\tau|} e^{-j2\pi(f_0+f)\tau} d\tau \Bigg]
+\end{aligned}
+\end{equation}
+
+
+对于形式为$\int_{-\infty}^{\infty} e^{-\beta|\tau|} e^{j\omega\tau} d\tau$的积分，我们可以将其划分为正负域：
+
+
+\begin{equation}
+\begin{aligned}
+&\int_{-\infty}^{\infty} e^{-\beta|\tau|} e^{j\omega\tau} d\tau \\
+=& \int_{-\infty}^{0} e^{\beta\tau} e^{j\omega\tau} d\tau + \int_{0}^{\infty} e^{-\beta\tau} e^{j\omega\tau} d\tau \\
+=& \int_{-\infty}^{0} e^{(\beta+j\omega)\tau} d\tau + \int_{0}^{\infty} e^{-(\beta-j\omega)\tau} d\tau \\
+=& \left. \frac{e^{(\beta+j\omega)\tau}}{\beta+j\omega} \right|_{-\infty}^{0} + \left. \frac{-e^{-(\beta-j\omega)\tau}}{\beta-j\omega} \right|_{0}^{\infty} \\
+=& \frac{2\beta}{\beta^2+\omega^2}
+\end{aligned}
+\end{equation}
+
+
+将此结果代入我们的表达式，其中$\omega_1 = 2\pi(f_0-f)$和$\omega_2 = 2\pi(f_0+f)$：
+
+\begin{equation}
+	\begin{aligned}
+		&S_x(f)\\
+		&=\frac{\beta\sigma^2}{2}\left[\frac{1}{\beta^2+(2\pi)^2(f-f_0)^2}+\frac{1}{\beta^2+(2\pi)^2(f+f_0)^2}\right]
+	\end{aligned}
+\end{equation}
+
+该谱密度函数在$f = \pm f_0$处表现出明显的峰值，表明服务器KPI信号包含显著的周期性成分。谱分析揭示服务器性能指标受叠加在阻尼过程上的规则振荡模式支配。
+
+网络包和服务器KPI时间序列之间的根本差异——体现在它们不同的自相关模式和相应的谱密度上——对网络系统中的异常检测、预测和容量规划具有深远影响。虽然网络流量建模可能依赖于马尔可夫近似，但服务器KPI建模需要明确考虑长程依赖性和周期性成分的方法。
+ 
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figure/fig/kpi_pcap.png}
+    \caption{Visualization of features of KPI and Network packets.} 
+    \vspace{-0.5cm}
+    \label{fig:kpi_pcap}
+\end{figure}
+
+在图\ref{fig:kpi_pcap}中，我们可视化了服务器KPI序列（选自SMD数据集）和网络包流（选自CICIDS\_2017数据集）的一些关键时间特性。对于服务器指标，我们包括内存使用率、CPU使用率、磁盘I/O和网络带宽。对于网络包指标，我们显示目的端口、流持续时间、每秒总转发包数和每秒流字节数。直接观察揭示了这两种数据模式之间的根本结构差异。服务器KPI序列表现出明显的趋势成分和独特的周期性模式。相比之下，网络包流表现为准脉冲信号，其特征是尖锐的间歇性突发后跟随快速衰减——这是短程依赖性和事件驱动行为的标志。
+ 
+对于具有明显趋势和周期性成分的服务器KPI序列，基于傅里叶变换的谱分析提供了有效的建模方法。离散傅里叶变换（DFT）将这些信号分解为组成频率成分，揭示主导周期性并实现稳健的特征提取以进行异常检测。然而，当应用于网络包流时，基于傅里叶的方法引入了显著的频谱泄漏和噪声伪影。这种限制源于傅里叶分析在处理具有突然瞬变和不规则突发的非平稳、脉冲状信号时的基本特性。DFT的全局基函数难以定位这些时间不连续性，导致时频分辨率差和特征可区分性降低。
+
+如图\ref{fig:spect}所示，我们比较了从SMD和CICIDS\_2017数据集导出的服务器KPI功率谱和网络包序列功率谱。服务器KPI功率谱在特定频率处表现出明显的峰值，表明主导周期性成分对应于规则操作模式。而网络包序列功率谱在频率上保持相对平坦、宽广的功率谱密度分布。这种谱特性反映了网络流量的随机、事件驱动性质。这些观察结果证实了我们关于服务器KPI序列和网络包流之间根本差异的理论分析。
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figure/fig/kpi_pcap_spectrum.png}
+    \caption{The spectrum of Network Packets and server KPI (extracted from SMD dataset and CICIDS\_2017).}
+    \vspace{-0.5cm}
+    \label{fig:spect}
+\end{figure}
+
+因此，我们不能依赖傅里叶变换在统一的参数空间中表示这两种数据模式，这解释了为什么在服务器KPI数据上表现良好的基于傅里叶的异常检测方法在应用于网络包流时往往产生不令人满意的结果。
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=\textwidth]{figure/fig/framework.png}
+    \caption{WaveFlow框架概述：首先，网络包和KPI序列统一为时间序列格式。然后，序列被归一化为0均值和1标准差，接着进行DWT小波域投影。域转换后，单个线性层映射小波系数。iDWT随后将其反变换回时域，iRevIN最终反转归一化。}
+    \vspace{-0.5cm}
+    \label{fig:WaveFlow_pipeline}
+\end{figure}
+
+\subsection{小波多分辨率分解}
+
+为了解决这一根本挑战，我们采用小波变换将KPI和网络包流统一在共同的特征空间中。小波分析通过其多分辨率分解能力和自适应时频定位特性提供了显著优势。时间序列信号$x(t)$的连续小波变换（CWT）表示为：
+
+\begin{equation}
+\begin{aligned}
+W_x(a,b) = \frac{1}{\sqrt{a}}\int_{-\infty}^{\infty}x(t)\psi^\left(\frac{t-b}{a}\right)dt
+\end{aligned}
+\end{equation}
+其中$\psi(t)$表示母小波函数，$a > 0$是控制频率分辨率的尺度参数，$b$是控制时间定位的平移参数，$\psi^$表示小波函数的复共轭。
+
+
+对于KPI序列，小波变换的应用为具有持续振荡成分的信号提供了联合时频分辨率。这种方法有效地捕获了渐进趋势和周期性波动，同时抑制了高频噪声。对于网络包流，小波变换可以捕获稀疏信号。小波变换函数的紧支撑特性使得能够精确定位网络流量中的脉冲状事件和急剧转变。Haar小波变换的分段常数基函数和消失矩特性有助于在网络流量中跨多个时间尺度提取微突发模式。
+
+简而言之，小波变换提供了多分辨率能力，有效捕获KPI流中的振荡模式，同时精确定位网络包数据中的突然变化。在以下章节中，我们将展示如何使用小波变换将KPI序列和网络包流映射到相同的特征空间中。这种统一表示使我们能够使用统一模型执行跨域异常检测。
+
+\section{方案设计}
+\label{sec:waveflow}
+
+在本节中，我们详细阐述了WaveFlow，一种创新性的无监督跨域时间序列异常检测方法，通过在小波域中利用高效的多层感知机（MLPs）实现。WaveFlow具有以下核心优势：
+
+1. 统一的跨域检测能力：首次实现了网络包流和服务器KPI序列的统一异常检测，打破了传统方法的碎片化格局。
+
+2. 轻量级架构设计：采用小波变换的天然降维特性和单层MLP设计，显著降低了模型参数数量和计算复杂度。
+
+3. 高效的实时检测：基于Haar小波变换的快速计算特性，实现了毫秒级的检测速度，适合生产环境实时部署。
+
+4. 强大的泛化能力：通过小波多分辨率分解，有效捕捉不同数据类型的本质特征，在多种数据集上表现出一致的高性能。
+
+5. 无监督学习框架：无需人工标注数据，降低了数据获取成本，同时能够检测零日攻击。
+
+WaveFlow解决了处理包流和KPI序列的关键挑战，同时保持了轻量级架构和快速检测性能，为网络安全异常检测提供了一种全新的解决方案。
+
+如图\ref{fig:WaveFlow_pipeline}所示，WaveFlow的小波学习架构包含三个基本组件：RevIN/iRevIN（可逆实例归一化）模块、小波域转换/反转换模块和小波域MLPs。时间序列处理流程从RevIN模块（图\ref{fig:WaveFlow_pipeline} (a)）开始，该模块对输入序列进行归一化。归一化后的数据随后通过小波域转换模块（图\ref{fig:WaveFlow_pipeline} (b)），在那里被转换为小波域特征。这些特征随后由一系列MLPs（图\ref{fig:WaveFlow_pipeline} (c)）处理以进行重构。重构后的小波特征通过小波域反转换模块（图\ref{fig:WaveFlow_pipeline} (d)）转换回时域。最后，逆RevIN变换（图\ref{fig:WaveFlow_pipeline} (e)）将数据恢复到原始尺度，并计算输入和输出之间的重构损失以确定异常。
+
+我们首先介绍处理网络包流和KPI序列作为时间序列数据的统一框架。随后，我们详细说明WaveFlow的完整流程，包括RevIN模块、小波域转换/反转换模块和小波域MLP组件。
+
+
+
+\subsection{统一服务器KPI和网络流处理流程}
+如图\ref{fig:CICMeter}所示，我们在时间序列处理框架下统一网络包流和KPI序列，使单一模型架构能够处理异构数据类型。对于网络包流，使用CICFlowMeter\cite{CICFlowMeter2021}工具将pcap文件转换为特征序列。例如，CICFlowMeter将网络包解析为流并提取统计特征，如流持续时间、包计数、字节分布和到达间隔时间。随后，导出的包特征序列和KPI测量值都经过Min-Max归一化，将所有值缩放到[0,1]区间，以确保作为模型输入的维度一致性。这种预处理方法保留了时间相关性，同时减轻了不同数据模态之间的特征幅度差异。
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.6\textwidth]{figure/fig/cicmeter_pipeline.png}
+    \caption{统一网络包流和KPI序列的流程。} 
+    \vspace{-0.5cm}
+    \label{fig:CICMeter}
+\end{figure}
+
+\subsection{可逆实例归一化}
+
+如图\ref{fig:WaveFlow_pipeline} (a)所示，RevIN\cite{kim2021reversible}模块负责对统一的时间序列进行归一化。这个归一化步骤至关重要，因为它通过处理时间序列数据中常见的非平稳特性来帮助稳定学习过程。RevIN在实例级别应用归一化，使其特别适合时间序列数据。这种实例级归一化独立计算每个单独时间序列的统计量，而不是跨批次或特征计算。
+
+RevIN过程包含两个关键组件：归一化变换及其逆操作。给定输入时间序列$X \in \mathbb{R}^{B \times L \times D}$，其中$B$是批次大小，$L$是序列长度，$D$是特征维度。
+对于批次中的每个实例，其均值$\mu \in \mathbb{R}^{D}$和标准差$\sigma \in \mathbb{R}^{D}$在时间维度上计算：
+
+   $$\mu_d = \frac{1}{L}\sum_{l=1}^{L}x_{l,d}$$
+   
+   \[\sigma_d = \sqrt{\frac{1}{L}\sum_{l=1}^{L}(x_{l,d} - \mu_d)^2 + \epsilon}\]
+   其中$\epsilon$是为了数值稳定性而添加的小常数。
+
+接下来，使用计算得到的统计量对输入数据进行归一化：
+
+   $$\hat{x}_{l,d} = \frac{x_{l,d} - \mu_d}{\sigma_d}$$
+
+
+逆变换（图\ref{fig:WaveFlow_pipeline} (e)）在小波域处理后应用，反转此归一化以恢复原始尺度：
+
+$$\tilde{x}_{l,d} = \hat{x}_{l,d} \times \sigma_d + \mu_d$$
+
+\subsection{小波域转换/反转换}
+如图\ref{fig:WaveFlow_pipeline} (b)所示，我们采用离散小波变换（DWT）将归一化后的时间序列转换到小波域。转换后的小波域数据包含一组小波系数，
+这些系数能够有效捕捉时间和频率特征。
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figure/fig/DWT.png}
+    \caption{Haar离散小波变换结果。}
+    \vspace{-0.5cm}
+    \label{fig:dwt}
+\end{figure}
+
+Haar小波函数的分段常数特性为无监督异常检测提供了显著优势，能够有效捕获时间序列数据中的突变跃迁\cite{pattanaik1995haar}。这一特性适用于识别KPI序列中的关键异常，如性能突然下降或资源耗尽，同时能够精确定位网络数据包流中的异常，包括流量突发、DDoS攻击和隐蔽通道。基于这些考虑，我们采用Haar小波变换对归一化序列进行分解。
+
+如图\ref{fig:dwt}所示，对于多维时间序列，Haar小波变换生成四种类型的系数：表示信号低频成分的近似系数，以及捕获不同方向高频变化的水平细节、垂直细节和对角细节系数\cite{mallat1999wavelet,percival2000wavelet}。
+
+Haar小波函数由高通滤波器$\mathbf{h}$和低通滤波器$\mathbf{g}$定义。从数学上讲，这表示为：
+
+\begin{equation}
+\begin{aligned}
+\mathbf{h} = \begin{bmatrix} \frac{1}{\sqrt{2}} & \frac{-1}{\sqrt{2}}\end{bmatrix}\\
+\mathbf{g} = \begin{bmatrix}\frac{1}{\sqrt{2}} & \frac{1}{\sqrt{2}}\end{bmatrix}
+\end{aligned}
+\end{equation}
+
+The corresponding scaling function is given by:
+$$\phi(t) = \begin{cases} 1 & \text{for } 0 \leq t < 1 \\ 0 & \text{otherwise} \end{cases}$$
+
+
+
+Haar离散小波变换可以迭代应用，将时间序列信号$\mathbf{X}$分解为不同分辨率。在每个分解层$l$，Haar离散小波变换利用高通滤波器$\mathbf{h}$和低通滤波器$\mathbf{g}$分别生成细节系数$\mathbf{cD}_l$和近似系数$\mathbf{cA}_l$：
+\begin{align}
+\mathbf{cD}_l, \mathbf{cA}_l = \text{DWT}(\mathbf{cA}_{l-1})
+\end{align}
+其中$l$表示第$l$个分解层级，$\mathbf{cA}_0 = \mathbf{x}$表示原始时间序列。具体而言，细节系数$\mathbf{cD}_l$和近似系数$\mathbf{cA}_l$的计算如下：
+\begin{equation}
+\centering
+\begin{aligned}
+\mathbf{cD}_l&=\mathit{\mathbf{h}}\star \mathbf{cA}_{l-1} \\
+&=\sum_{m=1}^{M}\mathbf{h}[2s-m]\mathbf{cA}_{l-1}[m], s=1,2,...,\frac{M}{2}
+\end{aligned}
+\end{equation}
+\begin{equation}
+\centering
+\begin{aligned}
+\mathbf{cA}_l&=\mathit{\mathbf{g}}\star \mathbf{cA}_{l-1} \\
+&=\sum_{m=1}^{M}\mathbf{g}[2s-m]\mathbf{cA}_{l-1}[m], s=1,2,...,\frac{M}{2}
+\end{aligned}
+\end{equation}
+其中$M$表示分解$(l-1)$层后$\mathbf{cA}_{l-1}$的长度，$s$表示尺度。滤波器$\mathbf{h}$和$\mathbf{g}$与$\mathbf{cA}_{l-1}$之间的卷积运算$\star$有效地将原始时间序列降采样2倍，从而在当前层$l$生成细节系数$\mathbf{cD}_{l}$和近似系数$\mathbf{cA}_{l}$。
+细节系数$\mathbf{cD}_{l}$捕获信号的短期趋势和细微变化，而近似系数$\mathbf{cA}_{l}$则代表信号的长期趋势，体现了信号的本质特征。
+这种层次化分解有利于在多尺度下提取特征，为输入序列$\mathbf{X}$提供全面的表示。
+
+
+
+
+经过$l$层分解后，小波域转换模块生成一组$l+1$个系数$p=\{\mathbf{cD}_1,\mathbf{cD}_2,...,\mathbf{cD}_{l},\mathbf{cA}_l\}$，
+其中$\mathbf{cD}_l$和$\mathbf{cA}_l$分别表示输入$\mathbf{X}$在小波分解第$l$层的细节系数和近似系数。
+
+值得注意的是，Haar小波函数在每一层分解后将输入数据压缩至原始大小的四分之一。这种显著的降维降低了神经网络的参数数量，从而同时减轻了计算复杂度和内存需求。
+
+分解完成后，系数$p$通过小波域MLP进行线性映射。映射后的系数表示为$\hat{p}=\{\mathbf{c\hat{D}}_1,\mathbf{c\hat{D}}_2,...,\mathbf{c\hat{D}}_{l},\mathbf{c\hat{A}}_l \}$，然后在小波域反转换模块中进行逆离散小波变换（iDWT）。该过程迭代重建对应的时域序列。
+该过程可表述如下：
+
+\begin{equation}
+    \centering
+\begin{aligned}
+    \mathbf{c\hat{A}}_{l-1}&=\text{iDWT}(\mathbf{c\hat{D}}_{l},\mathbf{c\hat{A}}_{l})  \\
+                 &=\mathbf{h}'\star \mathbf{c\hat{D}}_{l}+\mathbf{g}'\star\mathbf{c\hat{A}}_{l}    
+\end{aligned}
+\end{equation}
+其中$\mathbf{h}'$和$\mathbf{g}'$是对应于$\mathbf{h}$和$\mathbf{g}$的重建滤波器。对于Haar小波，有
+\begin{equation}
+\begin{aligned}
+  \mathbf{h}'=-\mathbf{h} \\
+  \mathbf{g}'=-\mathbf{g}  
+\end{aligned}
+\end{equation}
+
+通过迭代应用逆离散小波变换，最终获得重建的时域序列$\hat{\mathbf{X}}=\mathbf{c\hat{A}}_0$。
+
+\subsection{小波域MLP}
+
+在获取多分辨率小波系数后，WaveFlow采用这些系数的线性映射来重建输入数据，故意确保在测试阶段异常模式仍然难以重建。小波系数在时间和频率域上表示多分辨率的时间序列数据。小波域MLP学习小波系数的复杂组合和潜在模式，显著提高模型识别细微和独特特征的能力。由于MLP的简单性和高效性，每个小波系数矩阵只需一个单层MLP即可，称为小波域MLP。小波域MLP的示意图如下所示：
+\begin{equation}
+\begin{aligned}
+        \mathbf{c\hat{D}}_{l}=W_{\mathbf{d}}^l\mathbf{cD}_l+B_{\mathbf{d}}^l\\       \mathbf{c\hat{A}}_{l}=W_{\mathbf{a}}^l\mathbf{cA}_l+B_{\mathbf{a}}^l
+\end{aligned}
+\end{equation}
+其中$\mathbf{cD}_l \in \mathbb{R}^{\frac{N}{2}\times\frac{L}{2}}$和$\mathbf{cA}_l \in \mathbb{R}^{\frac{N}{2}\times\frac{L}{2}}$分别为细节系数和近似系数，$W_{\mathbf{d}}^l \in \mathbb{R}^{\frac{L}{2}\times\frac{N}{2}}$和$W_{\mathbf{a}}^l \in \mathbb{R}^{\frac{L}{2}\times\frac{N}{2}}$为对应的权重矩阵。$B_{\mathbf{d}}^l \in \mathbb{R}^\frac{L}{2}$和$B_{\mathbf{a}}^l\in \mathbb{R}^\frac{L}{2}$为偏置项。
+
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figure/fig/MLP_effective.png}
+    \caption{小波系数的线性变换。}
+    \vspace{-0.5cm}
+    \label{fig:coe}
+\end{figure}
+图\ref{fig:coe}展示了通过应用MLP对小波细节系数进行的变换，以SMD数据集作为示例。系数矩阵变换前后的视觉比较表明，线性变换选择性地增强或抑制了对异常检测至关重要的模式。值得注意的是，细节系数矩阵的第16和17列显示出更明显的对比度变化，表明这些特征在变换后要么被更加强调，要么被重新加权。变换后的系数中信息分布更加集中，原本微妙的模式变得更加明显。
+线性变换保留了原始小波系数的主要结构特征，但调整了它们的相对重要性。
+
+值得注意的是，在后续第\ref{sec:res}节的讨论中，我们提出的WaveFlow仅使用单层MLP和最简单的Haar小波函数就能有效工作。它以最小的计算成本和参数需求优于大多数比较方法。
+
+\subsection{异常检测准则}
+
+最后，在本节中我们阐述异常检测准则。如图\ref{fig:aas}所示，我们将时间序列表示为$X = \{x_1, x_2, ..., x_n\}$，其中$x_i$表示在时间点$i$的观测值。我们定义滑动窗口$W_i$为结束于位置$i$的时间窗口：
+
+$$W_i = \{x_{i-L+1}, x_{i-L+2}, ..., x_{i}\}$$
+其中$L$为窗口长度。
+
+每个窗口$W_j$计算其范围内所有位置的异常分数。我们将窗口$W_j$分配给位置$x_i$的异常分数表示为$W_j(x_i)$。这些分数由均方误差定义（公式\ref{eq:mse}），其中较高的值表示异常行为的可能性更大。
+\begin{equation}
+\label{eq:mse}
+    \begin{aligned}
+        \mathcal{L}_{MSE}(x,\hat{x}) = \frac{1}{L \times d} \sum_{i=1}^{L} \sum_{j=1}^{d} (x_{i,j} - \hat{x}_{i,j})^2        
+    \end{aligned}
+\end{equation}
+where $x_{i,j}$ represents the original value at position $(i,j)$ in the input time window, and $\hat{x}_{i,j}$ denotes the corresponding reconstructed value.
+
+每个位置$x_i$的最终异常分数是通过对所有包含该位置的窗口分配给它的异常分数进行平均计算得到的。形式上，平均异常分数$A(x_i)$定义为：
+
+\begin{equation}
+    \begin{aligned}
+        A(x_i) = \frac{1}{|W_i|}\sum_{w_j \in W_i}w_j(x_i)
+    \end{aligned}
+\end{equation}
+其中$W_i$是包含位置$x_i$的所有窗口的集合，$|W_i|$表示该集合的基数（元素数量）。
+
+对于特定任务，我们采用POT（Peaks Over Threshold）\cite{solari2017peaks}方法来选择阈值，用于判断时间窗口内每个时间点的数据是否异常。对于服务器KPI序列和网络数据包流，我们通过公式\ref{eq:anomaly-threshold}来确定第i个样本或第i个网络数据包是否异常：
+\begin{equation}
+\label{eq:anomaly-threshold}
+\mathcal{Y} =
+\begin{cases}
+    1 & \text{（异常）如果 }  A(x_i) \geq \phi \\[3pt]
+    0 & \text{（正常）如果 }  A(x_i) < \phi
+\end{cases}
+\end{equation}
+其中$\mathcal{Y}$是检测结果，$A(x_i)$是$x_i$的平均异常分数，$\phi$是选定的阈值。
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figure/fig/avganomalyscores.png}
+    \caption{平均异常分数。}
+    \vspace{-0.5cm}
+    \label{fig:aas}
+\end{figure}
+
+
+\section{实验评估}\label{cha:experiment}
+\label{sec:exp}
+
+ 本节对我们提出的方法进行了全面分析，包括对其性能、可解释性和效率的详细评估。首先概述了数据集、基线模型、实现细节和评估标准。然后，我们将WaveFlow与最先进方法进行基准测试，以评估其性能。接下来，通过具体示例展示WaveFlow的可解释性。最后，我们使用实证基准和计算复杂度分析评估了模型的效率。
+
+
+\subsection{实验设置}
+\label{sec:exseting}
+
+\subsubsection{数据集} 
+
+
+我们的评估框架采用了五个基准数据集，这些数据集是我们精心选择的，用于验证WaveFlow在网络数据包流和服务器KPI序列上的检测性能。
+
+\footnotetext[3]{由我们自行收集。}
+
+对于服务器KPI序列异常检测，我们使用了两个已建立的基准数据集（SMD\cite{su2019robust}和PSM\cite{abdulaal2021practical}）：
+
+    \textbf{SMD数据集}（服务器机器数据集）：收集自Oracle公司的服务器农场，该数据集包含来自大规模生产服务器集群的多变量KPI测量值\cite{su2019robust}。数据捕获了真实世界的性能指标，包括CPU利用率、内存使用量、磁盘I/O操作和网络流量统计。其显著特点是指标之间的复杂相互依赖关系，其中异常通常表现为多个相关维度上的细微偏差，而不是单个指标中的极端值。
+
+
+
+ \textbf{PSM数据集}（池化服务器指标数据集）：源自eBay的生产集群，该数据集代表了在实际商业工作负载下服务器行为的密集、高频采样\cite{sharafaldin2018toward}。该数据集特别有价值，因为它包含了高峰流量期间的标记故障事件、季节性模式和记录的服务降级。KPI序列在不同指标上表现出强烈的时间自相关性和异构季节性模式，这对传统的基于阈值的方法构成了挑战。
+
+
+对于网络数据包序列异常检测，我们采用了三个综合的恶意流量检测数据集（Tesla-intrusion CAN总线数据集\footnotemark[3]、UNSW\cite{sarhan2021netflow}和CICIDS\cite{sharafaldin2018toward}）：
+
+\textbf{ UNSW-NB15数据集}：该数据集包含原始网络数据包捕获和来自防火墙及路由器流量日志的派生特征，涵盖九种不同的攻击类型，包括侦察、后门、DoS、漏洞利用、模糊测试器、蠕虫、通用攻击和shellcode。网络流量是使用IXIA PerfectStorm工具在澳大利亚网络安全中心的受控环境中生成的\cite{sarhan2021netflow}。数据包流在正常流量模式中表现出高度可变性，攻击特征往往与合法流量行为非常相似。
+
+\textbf{ CICIDS-2017数据集}：记录自加拿大网络安全研究所的混合物理-虚拟基础设施，该数据集包含九个主要类别和80多个子类别的网络攻击。流量捕获包括完整的数据包有效负载（PCAP格式）和80多个提取的网络流特征\cite{sharafaldin2018toward}。该数据集特别具有挑战性，因为它具有高维特征空间、不平衡的类别分布以及专门设计用来逃避检测系统的复杂攻击技术。
+
+
+
+ \textbf{Tesla-intrusion CAN总线数据集}：收集自特斯拉Model 3车辆，该数据集包含在正常操作和对抗条件下的控制器区域网络（CAN）流量。如图\ref{fig:tesla_intrusion}所示，通过系统的数据逆向工程，我们在车辆的CAN总线系统上进行了四种网络攻击——操纵车辆的转向灯、车窗和其他关键系统。我们监控并捕获了产生的流量，生成了包含良性和恶意通信模式的综合数据集。表~\ref{tab:tesla_dataset}提供了关于Tesla-intrusion数据集的详细信息，该数据集包含五个子集：一个用于训练的正常数据集，三个包含针对特定车辆子系统的不同欺骗攻击的数据集，以及一个旨在使通信总线过载的拒绝服务（DoS）攻击数据集。
+
+
+
+% \begin{figure}[htbp]
+%     \centering
+%     \includegraphics[width=0.5\textwidth]{figure/fig/tesla.pdf}
+%     \caption{特斯拉Model 3入侵实验：(a) 入侵通过CAN总线进行。(b) 使用GCAN工具注入入侵代码。}
+%     \label{fig:tesla_intrusion}
+% \end{figure}
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figure/fig/tesla.pdf}
+    \caption{特斯拉Model 3入侵实验：(a) 入侵通过CAN总线进行。(b) 使用GCAN工具注入入侵代码。}
+    \vspace{-1.5cm}
+    \label{fig:tesla_intrusion}
+\end{figure}
+
+\begin{table}[tb]
+\vspace{1em}
+\caption{特斯拉子数据集详细信息。}
+\centering
+\resizebox{0.5\textwidth}{!}{%
+\begin{tabular}{lccc}
+\hline
+\textbf{子数据集} & 总数   & 正常数据  & 异常数据 \\ \hline
+normal    & 557,809 & 557,809 & 0       \\ 
+Spoof1    & 201,894 & 141,894 & 60,000  \\ 
+Spoof2    & 257,870 & 187,870 & 70,000  \\ 
+Spoof3    & 260,607 & 190,607 & 70,000  \\ 
+DoS       & 217,836 & 147,836 & 70,000  \\ \hline
+
+\end{tabular}%
+}
+\label{tab:tesla_dataset}
+\end{table}
+
+简而言之，所选数据包数据集中的网络流量与KPI数据在三个关键方面存在根本差异：它们的离散特性、协议特定结构，以及需要同时分析时间模式和数据包内容以进行有效异常检测的要求。
+
+
+
+
+\subsubsection{基线模型} 我们选择了两类模型进行比较：网络入侵检测模型和无监督时间序列检测模型。第一类包括SOTA网络流量入侵检测模型：FedPG\cite{nguyen2024federated}、Whisper\cite{fu2021realtime}和TOW-IDS\cite{han2022tow}（监督学习）\footnotemark[4]。第二类包括无监督KPI时间序列异常检测领域的最新SOTA模型：Anomaly Transformer(AT)\cite{xuanomaly}、DCdetector\cite{yang2023dcdetector}、TranAD\cite{tuli2022tranad}、DLinear\cite{zeng2023transformers}、TimesNet\cite{wutimesnet}和DiF\cite{xu2023deep}。此外，我们还包括了两个领域中常用的基线模型：OCSVM（单类支持向量机）、AE（自编码器）和LSTM（长短期记忆网络）。
+\footnotetext[4]{FedPG和Whisper是无监督方法，而TOW-IDS是监督学习方法。}
+\subsubsection{实现细节}
+对于WaveFlow和所有基线模型，我们使用固定窗口大小为100、步长为1的滑动窗口方法从数据中生成子序列。WaveFlow采用单层MLP，使用均方误差（MSE）作为损失函数，并对WaveFlow和所有基线模型使用AdamW~\cite{loshchilov2017decoupled}作为优化器。所有代码均使用PyTorch 1.13~\cite{paszke2019pytorch}实现，实验在单个NVIDIA RTX 3090 24GB GPU上进行。Anomaly Transformer（AT）、TimesNet、DCDetector、TranAD和DiF模型通过DeepOD库~\cite{xu2023deep}实现。所有模型的超参数均通过OPTUNA\cite{optuna_2019}确定，这是一个开源的超参数优化框架，用于自动化超参数搜索。
+
+\subsubsection{评估指标}
+我们使用精确率（Pre）、召回率（Rec）和F1分数（F1）作为评估模型性能的指标。较高的精确率表示较低的误报率，而较高的召回率表示较低的漏报率。F1分数是精确率和召回率的调和平均值，提供了这两个指标的平衡度量。此外，我们通过计算参数数量和浮点运算次数（FLOPs）来评估不同模型的复杂度和计算成本。
+
+\subsection{Compare WaveFlow with Baselines} 
+\label{sec:wf}
+ 
+
+\begin{table}[tb]
+\caption{Comparison of precision (Pre), recall (Rec), and F1-score (F1) across different datasets and methods.}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|ccc|ccc|ccc|ccc|ccc}
+\toprule
+\textbf{Dataset} & \multicolumn{3}{c|}{\textbf{SMD}} & \multicolumn{3}{c|}{\textbf{PSM}} & \multicolumn{3}{c|}{\textbf{Tesla-intrusion}} & \multicolumn{3}{c|}{\textbf{UNSW}} & \multicolumn{3}{c}{\textbf{CICIDS\_2017}} \\
+\textbf{Metric}  & F1  & Pre  & Rec   & F1  & Pre  & Rec   & F1  & Pre  & Rec     & F1  & Pre  & Rec& F1  & Pre  & Rec  \\
+\midrule
+OCSVM            & 0.0922 & 0.0485 & 0.9350 & 0.4951 & 0.3339 & 0.9576 & 0.3421  & 0.2063  & \textbf{1.0000} & 0.4521    & 0.2921    & \textbf{1.0000} & 0.5431   & 0.3728   & \textbf{1.0000} \\
+LSTM             & 0.8007 & 0.8278 & 0.8247 & 0.8563 & 0.7728 & 0.7041 & \textbf{0.9880}  & \textbf{0.9792}  & 0.9977  & 0.9871    & 0.9880    & 0.9862    & 0.7045   & 0.5891   & 0.8761   \\
+AE               & 0.8647 & 0.9023 & 0.8494 & 0.9508 & \underline{0.9903} & 0.9144 & 0.9376  & 0.9088  & 0.9873  & 0.3361    & 0.2020    & \textbf{1.0000} & 0.7412   & 0.6687   & 0.8314   \\
+DiF              & 0.5980 & 0.7919 & 0.5980 & 0.8628 & 0.8951 & 0.8327 & 0.4571  & 0.2999  & 0.9709  & 0.3391    & 0.2113    & 0.8586    & 0.7136   & 0.5548   & \textbf{1.0000} \\
+Anomaly Transformer & 0.8991 & 0.9654 & 0.8991 & 0.9294 & 0.9640 & 0.8973 & 0.3609  & 0.2330  & 0.9958  & 0.4271    & 0.2726    & 0.9873    & 0.2969   & 0.2201   & \textbf{1.0000} \\
+Dlinear          & 0.9049 & 0.8917 & 0.9049 & 0.9587 & 0.9736 & 0.9661 & 0.8787  & 0.8621  & 0.8964  & 0.9362    & 0.9217    & 0.9512    & 0.8787   & \underline{ 0.8621} & 0.8964   \\
+TranAD           & 0.9059 & \textbf{0.9743} & 0.9059 & 0.9143 & 0.9758 & 0.8600 & 0.4546  & 0.3250  & 0.9331  & 0.2967    & 0.1752    & 0.9657    & 0.3512   & 0.2186   & 0.8921   \\
+DCDetector       & 0.7477 & 0.9485 & 0.7477 & 0.9606 & \textbf{0.9930} & 0.9303 & 0.3609  & 0.2327  & \underline{0.9999} & 0.2555    & 0.1465    & \textbf{1.0000} & 0.2969   & 0.2313   & \textbf{1.0000} \\
+TimesNet         & \underline{0.9085} & \underline{0.9703} & \underline{0.9085} & \underline{0.9744} & 0.9668 & \textbf{0.9822} & 0.3626  & 0.2340  & 0.8685  & 0.3361    & 0.2020    & \textbf{1.0000} & 0.2968   & 0.1743   & \textbf{1.0000} \\
+Whisper         & 0.7775 & 0.7678 & 0.8341 & 0.9570 & 0.9589 & 0.9551 & 0.6421 & 0.5758  & 0.8082  & 0.2959    & 0.1743    & \underline{0.9988} &0.2969   & 0.2202   & \textbf{1.0000} \\
+FedPG\footnotemark[5]            & /      & /      & /      & /      & /      & /      & 0.9032  & 0.8647  & 0.9453  & \underline{0.9543} & \textbf{0.9980} & 0.9143    & \underline{0.8713}   & 0.8338   & 0.9123   \\
+TOW-IDS\footnotemark[5]          & /      & /      & /      & /      & /      & /      & 0.8123  & 0.7386  & 0.9023  & 0.7342    & 0.6569    & 0.8321    & 0.8341   & 0.7553   & \underline{0.9313} \\
+\midrule
+WaveFlow (ours)  & \textbf{0.9427} & 0.9532 & \textbf{0.9435} & \textbf{0.9762} & 0.9729 & \underline{0.9796} & \underline{0.9744} & \underline{0.9602} & 0.9893& \textbf{0.9899} & \underline{0.9930} & 0.9870 & \textbf{0.9236} & \textbf{0.9227} & 0.9252 \\
+\bottomrule
+\end{tabular}}
+\label{tab:comparison}
+\end{table}
+
+\subsubsection{Performance Results} 
+
+
+\label{sec:res}
+我们在四个常用基准数据集（SMD、PSM、USNW-NB15和CICIDS-2017）和Tesla-intrusion数据集上比较了WaveFlow与广泛认可的SOTA模型和传统异常检测方法的性能，详细信息如表~\ref{tab:comparison}所示。表~\ref{tab:comparison}中的实验结果表明，WaveFlow实现了显著的检测性能，通常具有较低的漏报率和误报率。
+ 
+ 
+具体而言，在服务器KPI异常检测任务中，WaveFlow在SMD上达到了0.9427的F1分数，在PSM上达到了0.9762的F1分数，优于所有时间序列模型（例如，DLinear在SMD上的F1为0.9049；TimesNet在PSM上的F1为0.9744）。值得注意的是，它在SMD上保持了平衡的精确率（0.9532）和召回率（0.9435），解决了OCSVM中观察到的召回率-精确率权衡问题（Rec：0.9350 vs. Pre：0.0485）。对于PSM，WaveFlow的高召回率（0.9796）展示了其对服务器集群中罕见故障模式的鲁棒性。总之，WaveFlow的检测性能优于最先进的方法。
+
+
+此外，在网络数据包流检测任务中，WaveFlow展示了卓越的性能，在UNSW数据集上达到0.9899的F1分数，在CICIDS\_2017上达到0.9236的F1分数。这些结果显著优于已建立的网络流量入侵检测模型，包括FedPG（在UNSW上的F1分数为0.9543，在CICIDS\_2017上为0.8713）和TOW-IDS（在UNSW上的F1分数为0.7342，在CICIDS\_2017上为0.8341）。在Tesla-intrusion数据集上，WaveFlow表现出色，F1分数为0.9744，大幅优于FedPG（0.9032）和TOW-IDS（0.8123）。其高精确率（0.9602）对于在安全关键的CAN总线系统中最小化误报至关重要。我们将WaveFlow在处理网络数据包流方面的有效性归因于其通过小波变换进行的时间-频率特征多分辨率提取。
+
+
+\subsubsection{模型一致性} WaveFlow展示了跨域稳定性，在所有数据集上的性能差异不超过5\%（F1值范围：0.9236–0.9899），而特定域模型则表现出显著的不一致性（例如，TimesNet在SMD数据集上达到0.9085的F1值，但在CICIDS\_2017数据集上仅为0.2968）。这些实验结果证实了WaveFlow统一架构框架在处理网络流量和服务器性能监控（KPI）领域的异构时间数据序列方面的有效性。
+
+
+
+
+
+
+\footnotetext[5]{FedPG and TOW-IDS are packet-level network intrusion detection methods, not suitable for evaluation on SMD and PSM datasets.}
+\subsection{Interpretability Experiment}
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figure/fig/waveflow_weights.png}
+    \caption{Comparison of WaveFlow weights and Dlinear weights on SMD dataset.}
+    \vspace{-0.5cm}
+    \label{fig:MLP_heatmap}
+\end{figure}
+我们模型中采用的MLP架构为异常分析提供了显著的可解释性优势，这对于识别服务器故障和网络入侵的根本原因至关重要。图\ref{fig:MLP_heatmap}的左侧部分可视化了WaveFlow在SMD数据集上的权重，揭示了MLP层中特定行和列表现出更高的激活幅度。通过特征归因映射，我们观察到WaveFlow权重矩阵中存在明显的对角线和水平模式。这些对角线模式对应于小波系数中的全局分量，而水平模式对应于小波分解中特定的局部频带分量。
+
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figure/fig/smdrec.png}
+    \caption{Visualization of reconstruction deviations of WaveFlow for machine-3-11, channel 2, from the SMD dataset.}
+    \vspace{-0.5cm}
+    \label{fig:DoS_reconstruct}
+\end{figure}
+
+另一方面，如图\ref{fig:MLP_heatmap}右侧所示，DLinear仅强调时间域中的全局季节性和趋势分量。这一限制导致了时间依赖性捕获范围较窄，因为DLinear主要关注长期趋势和全局季节性模式。相比之下，WaveFlow能够捕获不同尺度上的局部和全局小波特征。这些多尺度能力使WaveFlow能够检测KPI数据中更精细的局部变化，而这些变化往往被DLinear更粗糙的方法所忽略。因此，虽然DLinear在处理更精细的短期波动和复杂的局部模式方面存在不足，但WaveFlow同时考虑全局和局部分量的能力使其在异常检测中具有显著优势。
+
+
+此外，图\ref{fig:DoS_reconstruct}展示了我们使用SMD数据集对WaveFlow进行的重建误差分析，演示了原始和重建时间序列之间的差异。重建误差的可视化实现了异常的精确定位，有效识别了异常模式发生的确切时间位置。如图\ref{fig:DoS_reconstruct}所示，我们观察到原始machine-3-11通道2时间序列（蓝线）与其重建序列（红线）在时间戳0-60处存在显著偏差，根据真实标签（以浅红色突出显示），这些区域被归类为异常区域。这使我们能够方便地精确定位异常发生的特定通道和时间间隔。
+
+\begin{table}[tb]
+\setlength{\tabcolsep}{3pt}
+\vspace{1em}
+\caption{5个基准数据集上的参数数量比较。}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+ \textbf{Dataset}          & SMD      & PSM      & Tesla-intrusion     & UNSW& CIC-IDS      \\ 
+ \midrule
+AE         & 20.35K  & 20.35K  & 20.35K  & 20.35K   & 20.35K  \\
+LSTM       & 338.50K & 338.50K & 338.50K & 338.50K& 338.50K \\
+AT         & 4.83M   & 4.80M   & 4.77M   & 4.84M& 4.91M   \\
+Dlinear    & 20.20K  & 20.20K  & 20.20K  & 20.20K& 20.20K  \\
+TranAD     & 78.646K  &51.255K  & 26.57K   & 98.01K&167.17K   \\
+DCdetector & 640.51K & 631.30K & 630.53K & 640.70K& 687.30K \\
+Timesnet   & 4.70M   & 4.70M   & 4.69M   & 4.70M& 4.70M   \\
+TOW-IDS   & 1.04M   & 1.04M  & 1.04M   & 1.04M& 1.04M   \\
+\midrule
+\textbf{Ours}       & \textbf{10.20K}  & \textbf{10.20K}  &\textbf{ 10.20K}  &\textbf{ 10.20K}&\textbf{ 10.20K}  \\ 
+\bottomrule
+\end{tabular}
+\label{tab:params}
+\end{table}
+ 
+\subsection{Efficiency Analysis}
+\setlength{\tabcolsep}{3pt}
+\begin{table}[tb]
+\caption{5个基准数据集上的FLOPs比较。}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Datasets}          & SMD      & PSM      & Tesla-intrusion     & UNSW& CIC-IDS      \\ 
+\midrule
+AE         & 24.32M  & 16.64M  & 16.00M  & 26.64M& 37.14M  \\
+LSTM       & 416.75M & 285.14M & 274.18M & 285.14M& 824.14M \\
+AT         & 15.43G  & 15.36G  & 15.27G  & 15.49G& 15.69G  \\
+Dlinear    & 24.44M  & 16.72M  & 8.36M  & 30.23M& 50.17M  \\
+TranAD     & 329.77M  & 212.80M  & 108.66M  & 413.30M& 716.85M  \\
+DCdetector & 12.86G  & 9.00G  & 4.814G   & 15.76G& 25.74G   \\
+Timesnet   & 81.60G  & 81.59G  & 81.58G  & 76.51G& 81.34G  \\
+TOW-IDS &21.25G  & 21.25G  & 21.25G   & 21.25G& 21.25G  \\
+\midrule
+\textbf{Ours} & \textbf{6.08M}   & \textbf{4.16M}   & \textbf{2.24M}   & \textbf{7.68M}& \textbf{12.48M}  \\ 
+\bottomrule
+\end{tabular}
+\label{tab:flops}
+\end{table}
+
+我们对WaveFlow的参数数量、计算复杂度和检测速度进行了全面评估，以评估其实际部署可行性。图~\ref{fig:param_compare}展示了WaveFlow与基于深度学习的基线方法在SMD数据集上的F1分数、参数数量和FLOPs方面的综合效率比较。参数数量和FLOPs的详细比较见表~\ref{tab:params}和表~\ref{tab:flops}。与基线方法相比，WaveFlow实现了较高的F1分数，并将参数数量减少到仅10.20K，这是Dlinear的50\%和次优模型Timesnet的2\textperthousand。
+值得注意的是，WaveFlow的FLOPs仅为AE的$2.4 \times 10^{-1}$倍，与基线方法相比仅为TimesNet的$7 \times 10^{-6}$倍。尽管TranAD的参数数量与WaveFlow相似，但表~\ref{tab:flops}显示TranAD的计算复杂度（以FLOPs衡量）约为WaveFlow的七倍。表~\ref{tab:flops}中的结果证实，由于FLOPs需求最小，WaveFlow在比较的最先进方法中实现了最高的计算效率。TranAD、DCdetector和Anomaly Transformer基于注意力机制，涉及矩阵乘法和softmax操作，导致更高的计算成本和$\mathcal{O}(n^2)$时间复杂度。总之，WaveFlow在保持轻量级架构的同时，在可比模型中实现了具有竞争力的异常检测性能和计算效率。
+
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{figure/fig/compare.png}
+    \caption{SMD数据集上的模型效率比较。性能来自表~\ref{tab:comparison}，时间滑动窗口长度L = 100。}
+    \label{fig:param_compare}
+\end{figure}
+
+在表\ref{tab:speed}中，我们在RTX 3090 GPU上进一步评估了五个基准测试和八个基线方法的检测速度。表\ref{tab:speed}中的值表示检测长度为100的时间窗口所需的时间（以毫秒为单位）。
+基于表\ref{tab:speed}中呈现的结果，可以清楚地看到WaveFlow在所有五个基准数据集上都表现出具有竞争力的检测速度。处理每个时间窗口所需的时间始终保持在较低水平，范围从0.13毫秒到0.15毫秒，这比大多数其他方法更快。与DCDetector和TimesNet相比（分别需要长达14毫秒和24毫秒处理每个时间窗口），WaveFlow的速度优势显而易见。总之，除了通过简单移动平均时间序列解耦具有最高检测速度的DLinear方法外，WaveFlow在高异常检测性能和计算效率之间提供了极好的平衡，使其特别适合实时异常检测任务。
+
+\begin{table}[tb]
+\centering
+\caption{5个基准数据集上的检测速度比较。}
+\setlength{\tabcolsep}{3pt}
+\label{tab:speed}
+\begin{tabular}{@{}lccccc@{}}
+
+\toprule
+ & SMD & PSM & Tesla-intrusion & UNSW & CICIDS \\ \midrule
+AE & 5.30 ms & 5.30 ms& 3.20 ms& 4.50 ms & 7.40 ms \\
+LSTM & 4.50 ms & 5.30 ms & 4.00 ms & 4.20 ms & 5.40 ms \\
+AT & 24.00 ms & 23.00 ms & 22.00 ms & 21.00 ms & 23.00 ms \\
+Dlinear & \textbf{0.014 ms} & \textbf{0.012 ms} & \textbf{0.010 ms} & \textbf{0.016 ms} & \textbf{0.015 ms} \\
+TranAD & 7.30 ms & 8.10 ms & 6.90 ms & 9.10 ms & 8.40 ms \\
+DCDetector & 11.00 ms & 9.70 ms & 8.20 ms & 14.00 ms & 12.00 ms \\
+TimesNet & 21.00 ms & 18.00 ms & 24.00 ms & 22.00 ms & 22.00 ms \\
+TOW-IDS & 4.40 ms & 3.20 ms & 4.40 ms & 2.70 ms & 4.30 ms \\ \bottomrule
+WaveFlow(ours) & \underline{0.15 ms} & \underline{0.14 ms} & \underline{0.15 ms} & \underline{0.15 ms} & \underline{0.13 ms} \\ 
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{在线连续学习框架}
+
+\section{原型重放简介}
+OCL原型重放框架持续更新WaveFlow，保持系统对不断演变的威胁的适应性。它包含两个阶段：(i) \textbf{原型提取}，涉及从流量数据流中提取原型并将其存储在特定的存储库中，而不是存储原始数据，从而与ER策略相比节省存储空间；(ii) \textbf{原型重放}，基于当前流量流和先前提取的原型更新WaveFlow，增强WaveFlow在动态网络环境中的适应性。我们设计了一个新的目标函数，基于贝叶斯不确定性~\cite{kendall2018multi}来平衡当前流量流和先前原型。
+
+\section{原型重放框架}
+
+在线连续学习中的传统经验重放（ER）策略~\cite{rolnick2019experience}解决了灾难性遗忘的问题。然而，它需要存储先前任务的一部分训练样本，这可能导致显著的存储需求和潜在的信息泄露。为了解决这些挑战，我们提出了一种称为原型重放（PR）的新策略，该策略利用原型来减少存储需求并增强在线连续学习中的数据隐私。通过使用原型而不是原始数据，PR提供了几个关键优势。首先，在\textbf{存储效率}方面，原型仅捕获和存储数据的基本特征或代表性样本，显著减少了所需的存储空间。其次，在\textbf{隐私保护}方面，原型减轻了数据泄露的风险，因为它们不包含个人可识别信息。最后，在\textbf{泛化能力}方面，原型源自大量数据，更好地反映了整体数据分布，有助于模型学习更泛化的特征。这些优势共同增强了模型在整个连续学习过程中的稳定性和适应性，同时保护了数据安全和隐私。
+
+如图~\ref{fig:OCL_pipeline}所示，原型重放策略包括以下关键组件：1) 内存存储库$\mathcal{M}_L$和$\mathcal{M}_G$，分别存储来自本地和先前任务的样本。这些存储库有助于解决顺序任务学习中的灾难性遗忘问题。2) 在线原型提取模块，特别是全局原型（GP）模块（图~\ref{fig:OCL_pipeline}~(i)）和本地原型（LP）模块（图~\ref{fig:OCL_pipeline}~(ii)），它们在各自的存储库中提取和存储代表性数据原型，以便在模型更新期间进行未来重放。3) 一个在线原型均衡机制，通过利用WaveFlow模型的贝叶斯不确定性~\cite{kendall2018multi}，动态平衡与当前数据、本地任务样本和全局原型相关的损失函数。该机制自动学习这些损失的相对权重，确保在保留先前任务知识和适应新任务之间达到最佳平衡。
+
+在线连续学习框架在算法1中详细描述。最初，如算法1第2行所示，本地和全局存储库（表示为$\mathcal{M}_L$和$\mathcal{M}_G$）被分配大小为$mem\_sz$。
+$\mathcal{M}_L$用于存储系统遇到的最新数据（第7行）。
+当$\mathcal{M}_L$达到其容量时，使用聚类理论从中提取全局原型，如算法1第8-11行所示，通过求解以下优化函数：
+\begin{align}
+\label{eq:kmeans}
+PE(x,K)=\min \sum_{i=1}^{K}\sum_{x \in C_i} |x - \mu_i|^2
+\end{align}
+其中$\mu_i$是簇$C_i$的质心（原型），$\cup_{i=1}^{i=K}C_i=\{x_1, x_2,..., x_n\}$且$C_i\cap C_j = \emptyset$，$x$是$\mathcal{M}_L$中的样本，$K$是原型数量。
+
+$\mathcal{M}_G$被指定用于存储原型，这些原型会定期用新数据和重新聚类进行更新。与经验重放不同（可能通过丢弃过时样本导致遗忘），我们基于原型的方法在对抗OCL中的捷径学习方面更有效。如第~\ref{sec:fal}节所述，原型捕获了基本数据特征，允许高效存储和扩展内存跨度，从而增强了FALCON在连续学习场景中回忆和适应的能力。
+
+对于每个训练数据$x$，我们使用WaveFlow $M$和损失函数$\mathcal{L}_d$定义损失：
+\begin{align}
+    \mathcal{L}_d(x)=(x-M(x))^2 
+\end{align}
+为了处理在线连续学习中新流量数据的学习同时巩固先前学到的知识，我们基于贝叶斯不确定性~\cite{kendall2018multi}设计了一个在线原型均衡损失$\mathcal{L}$（算法1，第6行）。该损失函数旨在捕获新数据和先前遇到数据中的代表性和判别性特征：
+\begin{equation}
+ \centering   
+\begin{aligned}
+    \mathcal{L}(B_n,B_\mathcal{L},B_\mathcal{G},\sigma_1,\sigma_2,\sigma_3)=\\\frac{1}{\sigma_1^2}\mathcal{L}_d(B_n)+\frac{1}
+    {\sigma_2^2}\mathcal{L}_d(B_\mathcal{L})+\frac{1}{\sigma_3^2}\mathcal{L}_d(B_\mathcal{G})\\+\log\sigma_1+\log\sigma_2+\log\sigma_3
+\end{aligned}
+\label{eq:loss}
+\end{equation}
+其中$B_n, B_\mathcal{L}$和$B_\mathcal{G}$是从训练集、本地存储库和全局存储库中采样的mini-batch训练数据（算法1第4-5行）。$\sigma_1,\sigma_2$和$\sigma_3$是可学习参数，代表不同损失的不确定性估计。
+
+具体来说，来自新数据的知识被纳入内存存储库$M_\mathcal{G}$中的原型。然后损失函数$\mathcal{L}$决定了新数据和先前看到数据之间的平衡，允许WaveFlow进行增量学习。
+
+\begin{algorithm}[tb]
+\caption{在线连续学习的原型重放}
+\begin{algorithmic}[1]
+\label{al:pr}
+\Procedure{PR}{$\mathcal{D}$,mem\_sz,K,batch\_sz,lr}
+\State $\mathcal{M}_L\gets \{\}mem\_sz, \mathcal{M}_G\gets \{\}mem\_sz$ \textcolor{gray}{\Comment{分配大小为mem\_sz的内存存储库}}
+
+\ForAll{$t\in\{1,2,3,..,T\}$} \textcolor{gray}{\Comment{从任务t中采样一个mini-batch}}
+    \For{each $B_n \sim \mathcal{D}_t$}
+        \State $B_\mathcal{L} \sim \mathcal{M}_L$, $B_\mathcal{G} \sim \mathcal{M}_G$\textcolor{gray}{\Comment{采样一个mini-batch本地存储库和全局存储库}}
+        \State $\theta \gets \mathcal{L}(B_n,B_\mathcal{L},B_\mathcal{G},\theta,lr)$ \textcolor{gray}{\Comment{通过方程\eqref{eq:loss}更新参数}}
+        \State $\mathcal{M}_L\gets UpdateMem(B_n)$ \textcolor{gray}{\Comment{内存存储库更新}}
+        
+        \If{$\mathcal{M}_L$ is full}
+            \State $P_g \gets PE(\mathcal{M}_L,K)$ \textcolor{gray}{\Comment{通过方程\eqref{eq:kmeans}提取原型}}
+            \State $\mathcal{M}_G \gets UpdateMem(P_g)$
+            \State $ClearMem(\mathcal{M}_L)$\textcolor{gray}{\Comment{清空存储库}}
+        \EndIf
+    \EndFor
+\EndFor
+\State \textbf{return} $\theta,\mathcal{M}_L,\mathcal{M}_G$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\section{实验结果}
+
+FALCON的完整在线连续学习（OCL）框架通过将原型重放集成到WaveFlow中实现。为了评估该框架的有效性，我们在SMD数据集的28个独立服务器机器异常检测任务背景下，将FALCON与其他两种OCL适应策略进行比较。所有框架都使用WaveFlow作为主要检测模型。其他两个比较框架分别采用朴素适应策略和经验重放（ER）策略来增量更新其检测模型。朴素策略（在表~\ref{tab:online}中表示为WaveFlow+naive）是OCL的基本方案，在遇到新任务时更新模型而不进行历史重放。ER策略~\cite{chaudhry2019tiny}（在表~\ref{tab:online}中表示为WaveFlow+ER）通过定期使用先前遇到经验的一部分重新训练模型来解决灾难性遗忘问题。与ER相比，FALCON使用创新的原型重放（PR）策略。在OCL评估场景中，所有框架都经过增量训练以处理SMD数据集中的28个不同网络异常检测任务。此外，对于ER框架，分配了容量为20,000个实例的内存存储库，而FALCON采用更受限的内存存储库，仅设置为2,000个实例。表~\ref{tab:online}显示了结果。值得注意的是，我们还展示了纯WaveFlow模型在非OCL评估中的性能，其中28个独立的WaveFlow模型在28个任务上执行异常检测。非OCL场景中独立WaveFlow模型的性能在表~\ref{tab:online}中取平均值。
+
+
+\begin{table}[tb]
+\caption{不同在线连续学习(OCL)框架的性能比较。}
+\centering
+\resizebox{0.45\textwidth}{!}{%
+\begin{tabular}{l|lccc}
+\hline
+\textbf{Scenarios}&\textbf{Methods} & Pre    & Rec    & F1     \\ \hline
+non-OCL&WaveFlow                & 0.9532 & 0.9435 & 0.9427 \\\hline
+&WaveFlow+navie         & 0.9141 & 0.8664 & 0.8798 \\
+OCL&WaveFlow+ER        & 0.9255 & 0.9046 & 0.9107 \\
+&FALCON            & 0.9254 & 0.9481 & 0.9323 \\ \hline
+\end{tabular}%
+}
+\label{tab:online}
+\end{table}
+
+\begin{figure}[tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{fig/tesla.pdf}
+    \caption{Tesla Model 3上的入侵实验：(a) 通过CAN总线进行入侵。(b) 使用GCAN工具注入入侵代码。}
+    \vspace{-0.5cm}
+    \label{fig:tesla_intrusion}
+\end{figure}
+
+如表~\ref{tab:online}所示，在非OCL场景中，WaveFlow在处理单个任务时表现异常出色，实现了0.9427的F1分数。然而，在OCL场景中，当WaveFlow采用最基本的朴素策略时，性能显著下降，F1分数从0.9427降至0.8798。这种下降突显了模型在适应新任务而不忘记先前学习信息方面面临的挑战。采用经验重放（ER）策略（表~\ref{tab:online}中的WaveFlow+ER）带来了可衡量的性能提升，将F1分数从0.8798提高到0.9107。这一改进表明重放过去数据可以部分减轻灾难性遗忘的影响。此外，将原型重放集成到WaveFlow中的FALCON带来了更显著的改进，F1分数从0.9107增加到0.9323。值得注意的是，FALCON仅需要ER策略十分之一的存储资源，同时提供这些性能优势。
+
+
+\begin{table}[tb]
+\caption{Performance comparisons of different online continual learning (OCL) frameworks.}
+\centering
+\resizebox{0.45\textwidth}{!}{%
+\begin{tabular}{l|lccc}
+\hline
+\textbf{Scenarios}&\textbf{Methods} & Pre    & Rec    & F1     \\ \hline
+non-OCL&WaveFlow                & 0.9532 & 0.9435 & 0.9427 \\\hline
+&WaveFlow+navie         & 0.9141 & 0.8664 & 0.8798 \\
+OCL&WaveFlow+ER        & 0.9255 & 0.9046 & 0.9107 \\
+&FALCON            & 0.9254 & 0.9481 & 0.9323 \\ \hline
+\end{tabular}%
+}
+\label{tab:online}
+\end{table}
+
+
+\chapter{总结与展望}
+
+\section{主要结论}
+本文提出了一种名为FALCON的新型网络异常检测系统(NADS)，专为资源受限且动态变化的网络环境中的实时检测而设计，能够应对不断演变的入侵和系统行为。FALCON采用了一种新设计的小波域MLP结构，称为WaveFlow，用于检测异常流量。该设计简单而鲁棒，以最小的计算和存储资源消耗实现了卓越的检测性能。此外，FALCON集成了一个在线连续学习模块，借助原型重放策略促进系统的增量适应。通过保存和重放原型而非原始流量，FALCON将存储成本降低到其他基于重放方法的10\%，且无需额外数据。与先前最先进的NADS方法的比较以及我们的消融研究证明了我们整体设计的优越性和每个独立组件的重要性。
+\section{未来展望}
