@@ -1,5 +1,7 @@
 \cleardoublepage
 \chapternonum{摘要}
+
+智能运维在信息化时代扮演着重要角色，通过使用智能方法对物联网和车联网场景中的网络服务进行实时监控和管理，提高系统的可用性、性能和安全性，具有广泛的产学研合作价值。无监督时间序列异常检测是智能运维中的关键技术，通过将网络环境中的关键性能指标（KPI）数据和网络报文流表示为多变量时间序列，之后采用机器学习或者深度学习方法对这些数据进行异常检测，能够快速有效
 时间序列数据广泛应用在服务器集群、车联网、物联网、CDN网络等现实场景中
 现代网络系统日益依赖于跨异构数据源的异常检测，特别是网络流量和服务器关键性能指标(KPI)数据。
 当前方法通常为每个数据域使用独立的模型，导致操作复杂性和资源利用效率低下。
@@ -9,3 +11,9 @@
 
 \cleardoublepage
 \chapternonum{Abstract}
+Time series data is widely applied in real-world scenarios such as server clusters, connected vehicles, the Internet of Things (IoT), and CDN networks.
+Modern network systems increasingly rely on anomaly detection across heterogeneous data sources, particularly network traffic and server Key Performance Indicator (KPI) data.
+Current methods typically use independent models for each data domain, leading to high operational complexity and inefficient resource utilization.
+Through rigorous analysis, we found that network packet flows exhibit strong short-term dependencies and rapid correlation decay, while server KPI sequences maintain long-term dependencies and periodic patterns.
+Based on these findings, we propose WaveFlow, a novel unified framework based on wavelet transform, which can effectively detect anomalies in both network packet flows and server KPI time series despite their fundamentally different temporal correlation structures. Our method utilizes the multi-resolution properties of wavelet transform to decompose sequences into approximate coefficients and detail coefficients, simultaneously representing these two different sequence types in a unified feature space. This unified framework enables complex cross-domain anomaly detection that previous domain-specific methods could not achieve.
+Extensive evaluations on multiple public benchmark datasets (including SMD, PSM, UNSW-NB15, and CICIDS2017) and real intrusion experiments on the Tesla Model 3 vehicle system demonstrate that our method is effective in cross-domain detection while requiring only a fraction of the computational resources of existing methods.

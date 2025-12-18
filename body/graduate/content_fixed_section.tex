@@ -1,0 +1,18 @@
+除了上述前沿模型外，确立性能评估的“下界”同样重要。因此，我们保留了三个经典模型作为基础参照系：
+
+\textbf{3. 经典基线模型}
+\begin{itemize}
+ \item 本研究还纳入了三个在时间序列分析与异常检测领域广泛使用的经典模型作为基线参考：
+ \item OCSVM（One-Class Support Vector Machine）：单类分类算法，通过学习正常数据的边界来检测异常。OCSVM具有良好的泛化能力，适用于高维数据的异常检测任务。
+ \item AE（Autoencoder）：基于神经网络的无监督学习模型，通过编码器将输入数据压缩至低维空间，再通过解码器重建原始数据。异常样本由于偏离正常模式，会产生较大的重建误差，从而被检测出来。
+ \item LSTM（Long Short-Term Memory）：循环神经网络的变体，通过门控机制有效捕捉时间序列的长距离依赖关系。LSTM在序列建模任务中应用广泛，适用于具有明显时序特征的异常检测场景。
+\end{itemize}
+\footnotetext[4]{FedPG与Whisper为无监督方法，TOW-IDS则为监督学习方法。}
+
+最后，针对 FALCON 系统的动态更新能力，我们需要验证“原型重放”策略的有效性。为此，我们将本文方法与以下两种极端情况进行了对比：
+
+\textbf{4. 在线连续学习对比策略 (OCL Strategies)}
+\begin{itemize}
+    \item \textbf{Naive Fine-tuning}（朴素微调）：即在接收新数据时直接更新模型而不加干预。这代表了在线学习的\textbf{性能下界}，用于量化“灾难性遗忘”在无保护状态下的严重程度。
+    \item \textbf{Experience Replay (ER)}~\parencite{chaudhry2019tiny}（经验重放）：即存储并回放原始样本。这代表了在线学习的\textbf{强基准}。我们将重点对比本文基于“原型”的方法在存储效率（空间开销）与检测精度上相对于 ER 的优势。
+\end{itemize}

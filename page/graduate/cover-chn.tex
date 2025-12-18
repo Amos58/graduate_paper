@@ -25,11 +25,11 @@
 \ifthenelse{\equal{\DepartmentLines}{1}}
 {
     %   DepartmentLines == 1
-    \vskip 20pt
+    \vskip 16pt
 }
 {
     %   DepartmentLines == 2
-    \vskip 10pt
+    \vskip 8pt
 }
 
 \begin{center}
@@ -39,11 +39,11 @@
 \ifthenelse{\equal{\DepartmentLines}{1}}
 {
     %   DepartmentLines == 1
-    \vskip 20pt
+    \vskip 14pt
 }
 {
     %   DepartmentLines == 2
-    \vskip 10pt
+    \vskip 8pt
 }
 
 % Define multi line title
@@ -52,14 +52,14 @@
 
 \begin{center}
     \bfseries \zihao{-2}
-    \begin{tabularx}{.8\textwidth}{>{\fangsong}l X<{\centering}}
+    \begin{tabularx}{\textwidth}{>{\fangsong}l X<{\centering}}
         % If titles are too long for one row, please manually hardcode them in
         % multiple lines, as the english title example here.
         \ifthenelse{\equal{\TitleLines}{1}}
         {
             % TitleLines == 1
             中文论文题目：&  \uline{\hfill \fangsong \Title{} \hfill} \\
-            ~ & \uline{\hfill} \\
+            % ~ & \uline{\hfill} \\
         }
         {
             % TitleLines == 2
@@ -71,12 +71,12 @@
         {
             % TitleEngLines == 1
             英文论文题目：& \zihao{3} \uline{\hfill \TitleEng{} \hfill} \\
-            ~ & \uline{\hfill} \\
+            % ~ & \uline{\hfill} \\
         }
         {
             % TitleEngLines == 2
-            英文论文题目：& \zihao{3} \uline{\hfill \TitleEngLineOne{} \hfill} \\
-            ~            & \zihao{3} \uline{\hfill \TitleEngLineTwo{} \hfill} \\
+                    英文论文题目：& \zihao{3} \linespread{0.3}\selectfont \uline{\hfill \TitleEngLineOne{} \hfill} \\
+            ~            & \zihao{3} \uline{\hfill \TitleEngLineTwo{} \hfill} \\[-5pt]
         }
     \end{tabularx}
 \end{center}
@@ -84,11 +84,11 @@
 \ifthenelse{\equal{\DepartmentLines}{1}}
 {
     %   DepartmentLines == 1
-    \vskip 20pt
+    \vskip 12pt
 }
 {
     %   DepartmentLines == 2
-    \vskip 10pt
+    \vskip 8pt
 }
 
 \begin{center}
@@ -132,7 +132,7 @@
 }
 {
     %   DepartmentLines == 2
-    \vskip 10pt
+    \vskip 8pt
 }
 
 \begin{center}
